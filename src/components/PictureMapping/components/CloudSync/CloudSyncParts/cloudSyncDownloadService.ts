@@ -54,14 +54,28 @@ export async function executeCloudDownloadSync(params: {
         endpoint: `https://${creds.accountId}.r2.cloudflarestorage.com`,
         credentials: { accessKeyId: creds.accessKeyId, secretAccessKey: creds.secretAccessKey },
       });
-      const downloadRes = await withSyncTimeout(
-        downloadR2JsonFile<any>('mapping_config.json', creds, s3),
-        8000,
-        'R2 download mapping_config.json timed out'
-      );
-      if (downloadRes.success && downloadRes.data) {
-        data = downloadRes.data;
-        loadSource = 'Cloudflare R2';
+      // Prioritize layout-app/ folder with fallback to legacy keys
+      const keysToTry = [
+        'layout-app/layout_config.json',
+        'layout-app/mapping_config.json',
+        'layout/layout_config.json',
+        'mapping_config.json',
+      ];
+      for (const k of keysToTry) {
+        try {
+          const res = await withSyncTimeout(
+            downloadR2JsonFile<any>(k, creds, s3),
+            5000,
+            `R2 download ${k} timed out`
+          );
+          if (res.success && res.data) {
+            data = res.data;
+            loadSource = `Cloudflare R2 (${k})`;
+            break;
+          }
+        } catch {
+          // Continue to next fallback key
+        }
       }
     } catch (r2Err) {
       console.warn('[R2 Download] R2 fetch error, trying fallback:', r2Err);

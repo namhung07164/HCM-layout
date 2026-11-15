@@ -97,16 +97,27 @@ export async function executeCloudUploadSync(params: {
         endpoint: `https://${creds.accountId.trim()}.r2.cloudflarestorage.com`,
         credentials: { accessKeyId: creds.accessKeyId.trim(), secretAccessKey: creds.secretAccessKey.trim() },
       });
-      const downloadRes = await withSyncTimeout(
-        downloadR2JsonFile<any>('mapping_config.json', creds, s3ClientInstance),
-        8000,
-        'Pre-fetch mapping_config.json timed out'
-      );
-      if (downloadRes.success && downloadRes.data) {
-        existingCloudData = downloadRes.data;
+      const prefetchKeys = [
+        'layout-app/layout_config.json',
+        'layout-app/mapping_config.json',
+        'layout/layout_config.json',
+        'mapping_config.json',
+      ];
+      for (const pk of prefetchKeys) {
+        try {
+          const downloadRes = await withSyncTimeout(
+            downloadR2JsonFile<any>(pk, creds, s3ClientInstance),
+            4000,
+            `Pre-fetch ${pk} timed out`
+          );
+          if (downloadRes.success && downloadRes.data) {
+            existingCloudData = downloadRes.data;
+            break;
+          }
+        } catch {}
       }
     } catch (e) {
-      console.warn('Could not pre-fetch mapping_config.json for merge:', e);
+      console.warn('Could not pre-fetch cloud data for merge:', e);
     }
   }
 
@@ -166,10 +177,11 @@ export async function executeCloudUploadSync(params: {
           if (blob.size > 0) {
             const bgName = `bg_${v.id}_${Date.now()}.jpeg`;
             const uploadRes = await withSyncTimeout(
-              uploadSingleR2File({ name: bgName, blob }, creds, s3ClientInstance),
+              uploadSingleR2File({ name: `layout-app/${bgName}`, blob }, creds, s3ClientInstance),
               10000,
               'Background upload timed out'
             );
+            uploadSingleR2File({ name: bgName, blob }, creds, s3ClientInstance).catch(() => {});
             if (uploadRes.success) {
               r2Key = uploadRes.name;
               const { GetObjectCommand, getSignedUrl } = await getS3Sdk();
@@ -327,14 +339,16 @@ export async function executeCloudUploadSync(params: {
   if (creds && credsValid.valid && s3ClientInstance) {
     try {
       const configBlob = new Blob([JSON.stringify(configData, null, 2)], { type: 'application/json' });
+      // Primary: Upload to layout-app/layout_config.json
       const uploadRes = await withSyncTimeout(
-        uploadSingleR2File({ name: 'mapping_config.json', blob: configBlob }, creds, s3ClientInstance),
+        uploadSingleR2File({ name: 'layout-app/layout_config.json', blob: configBlob }, creds, s3ClientInstance),
         10000,
-        'R2 mapping_config.json upload timed out'
+        'R2 layout-app/layout_config.json upload timed out'
       );
-      // Also sync to folder layout-app/layout_config.json & layout/layout_config.json
-      uploadSingleR2File({ name: 'layout-app/layout_config.json', blob: configBlob }, creds, s3ClientInstance).catch(() => {});
+      // Mirror to layout-app/mapping_config.json, layout/layout_config.json & root mapping_config.json
+      uploadSingleR2File({ name: 'layout-app/mapping_config.json', blob: configBlob }, creds, s3ClientInstance).catch(() => {});
       uploadSingleR2File({ name: 'layout/layout_config.json', blob: configBlob }, creds, s3ClientInstance).catch(() => {});
+      uploadSingleR2File({ name: 'mapping_config.json', blob: configBlob }, creds, s3ClientInstance).catch(() => {});
       if (uploadRes.success) {
         r2UploadSuccess = true;
       } else {

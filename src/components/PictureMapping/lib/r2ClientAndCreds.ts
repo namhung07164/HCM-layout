@@ -66,6 +66,10 @@ export function extractR2Key(url: string | null | undefined): string | null {
       if (parsed.hostname.includes('taka-pm.org')) {
         return pathname;
       }
+      const layoutAppIdx = pathname.indexOf('layout-app/');
+      if (layoutAppIdx !== -1) {
+        return pathname.slice(layoutAppIdx);
+      }
       const takaFolderIdx = pathname.indexOf('Taka-Pm-folder/');
       if (takaFolderIdx !== -1) {
         return pathname.slice(takaFolderIdx);

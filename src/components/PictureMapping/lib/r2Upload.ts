@@ -74,13 +74,16 @@ export async function purgeOldR2BackgroundImages(
 ): Promise<{ deletedCount: number; deletedFiles: string[] }> {
   try {
     onStatus?.('Đang quét ảnh nền cũ trên R2...');
-    const allKeys = await listR2Objects(creds, s3, 'bg_');
+    const rootKeys = await listR2Objects(creds, s3, 'bg_');
+    const appKeys = await listR2Objects(creds, s3, 'layout-app/bg_');
+    const allKeys = [...rootKeys, ...appKeys];
     const keepNames = Array.isArray(keepImageNames) ? keepImageNames : [keepImageNames];
-    const keepSet = new Set(keepNames.map(n => n.toLowerCase()));
+    const keepSet = new Set(keepNames.map(n => n.toLowerCase().replace('layout-app/', '')));
 
     const oldBgToDelete = allKeys.filter((key) => {
       const lower = key.toLowerCase();
-      return lower.startsWith('bg_') && !keepSet.has(lower);
+      const pureName = lower.replace('layout-app/', '');
+      return (lower.startsWith('bg_') || lower.startsWith('layout-app/bg_')) && !keepSet.has(pureName);
     });
 
     if (oldBgToDelete.length === 0) {
@@ -353,7 +356,9 @@ export async function uploadFilesToR2(
       statusText: `Đang tải lên bản vẽ: ${safeName} (${i + 1}/${files.length})...`,
     });
 
-    const res = await uploadSingleR2File(file, creds, s3, 3);
+    const layoutAppFile = { ...file, name: `layout-app/${safeName}` };
+    const res = await uploadSingleR2File(layoutAppFile, creds, s3, 3);
+    uploadSingleR2File({ ...file, name: safeName }, creds, s3, 1).catch(() => {});
     results.push(res);
 
     await new Promise((r) => setTimeout(r, 60));
