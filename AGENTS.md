@@ -13,7 +13,7 @@
 - **SSoT Lookup Order**:
   1. `ARCHITECTURE.md`: Folder structure, `*Parts/` submodules, `src/lib/` & `src/hooks/` catalog. Never introduce non-conforming folders.
   2. `src/api-contracts.ts` & `src/types.ts`: Interfaces, types, enums, store actions, and data contracts. Always verify prop names and signatures here.
-  3. `src/lib/r2UnifiedSyncService.ts`: SSoT for Cloudflare R2 unified workspace payload (`layout/layout_config.json` & `mapping_config.json`), auto-load on app open, real-time sync, and auto-save on app exit.
+  3. `src/lib/r2UnifiedSyncService.ts`: SSoT for Cloudflare R2 unified workspace payload (`layout-app/layout_config.json`, `layout-app/mapping_config.json`), auto-load on app open, real-time sync, and auto-save on app exit.
   4. `src/lib/standaloneComparisonService.ts` & `src/lib/comparisonTemplateSpec.ts`: SSoT for Option A Excel/CSV data schema, template generator, unit code matcher, and JSON backup format.
 - **3-Step Workflow**:
   1. **Check Map & Contracts**: Locate submodule in `ARCHITECTURE.md` and verify types in `src/types.ts`.
@@ -26,7 +26,7 @@
   - `picture_mapping`: 360° & photo pins on floorplans, hotspot navigation, and dynamic hierarchy review.
 - **Zero-Firebase / 100% Local Cache + Cloudflare R2 Storage**:
   - Zero Firestore or Firebase Auth network calls (`firebase/*` aliased to `src/lib/firebaseStubs.ts`).
-  - Persist all state strictly across In-Memory Cache + Local Disk Cache (`Dexie IndexedDB`, `CacheStorage`, `localStorage`) + Cloudflare R2 (`layout/layout_config.json` and `mapping_config.json`).
+  - Persist all state strictly across In-Memory Cache + Local Disk Cache (`Dexie IndexedDB`, `CacheStorage`, `localStorage`) + Cloudflare R2 (`layout-app/layout_config.json` with fallback `layout/` & root `mapping_config.json`).
   - Isolate layout paint filter settings under `hcm_layout_*` keys (`src/components/LayoutTabParts/layoutPaintCategoriesService.ts`) to prevent cross-app collisions.
 - **Zero-Login Standalone Mode**:
   - Boot directly at `activeTab = "layout"` (see `src/store/slices/createUISlice.ts`).
@@ -40,12 +40,12 @@
 
 ## 3. Unified Cloudflare R2 Lifecycle & Option A Comparison Engine
 - **Unified R2 Cloud Sync (`src/lib/r2UnifiedSyncService.ts`)**:
-  - **Auto-Load on App Open**: `loadUnifiedDataFromCloudR2({ initialBoot: true })` hydrates 0ms local disk cache first, then fetches latest `layout/layout_config.json` (fallback `mapping_config.json`) from Cloudflare R2 and restores 100% of workspace state (`storeLocationData`, `mapUnits`, `versions`, `unitInfo`, `sales`, `profits`, `comparisonRows`, `projects`, `tasks`, `layoutSettings`, `paintCategoriesConfig`, `unitImagesMap`).
+  - **Auto-Load on App Open**: `loadUnifiedDataFromCloudR2({ initialBoot: true })` hydrates 0ms local disk cache first, then fetches latest `layout-app/layout_config.json` (fallback `layout/` & `mapping_config.json`) from Cloudflare R2 and restores 100% of workspace state (`storeLocationData`, `mapUnits`, `versions`, `unitInfo`, `sales`, `profits`, `comparisonRows`, `projects`, `tasks`, `layoutSettings`, `paintCategoriesConfig`, `unitImagesMap`).
   - **Real-Time Sync**: Subscribes to `useDataStore`, `useAppStore` (`projects`/`tasks`), comparison edits, paint filter updates, and unit image changes; broadcasts across browser tabs via `BroadcastChannel('hcm_layout_realtime_sync')`; schedules debounced R2 uploads (`markWorkspaceDirty`); revalidates R2 on window `focus`/`visibilitychange`.
-  - **Auto-Save on App Close / Exit**: `initAutoSaveOnAppClose()` binds `beforeunload`, `pagehide`, `freeze`, and `visibilitychange (hidden)` to immediately persist local disk cache and push unified state to Cloudflare R2 using pre-warmed S3 client (`getOrCreateS3Client()`).
+  - **Auto-Save on App Close / Exit**: `initAutoSaveOnAppClose()` binds `beforeunload`, `pagehide`, `freeze`, and `visibilitychange (hidden)` to immediately persist local disk cache and push unified state to Cloudflare R2 folder `layout-app/` using pre-warmed S3 client (`getOrCreateS3Client()`).
 - **Independent Client-Side Data SSoT (`src/lib/standaloneComparisonService.ts`)**:
   - **Template Download**: `downloadComparisonTemplate()` exports standard `Taka_Layout_Comparison_Template.xlsx`.
-  - **Excel/CSV Ingestion**: `importComparisonExcelOrCsvFile()` parses `.xlsx`/`.csv`, updates stores in 0ms, and uploads raw file + unified JSON to Cloudflare R2 (`layout/`).
+  - **Excel/CSV Ingestion**: `importComparisonExcelOrCsvFile()` parses `.xlsx`/`.csv`, updates stores in 0ms, and uploads raw file + unified JSON to Cloudflare R2 folder `layout-app/`.
   - **Full JSON Workspace Backup/Restore**: `exportFullStandaloneWorkspaceJson()` and `importFullStandaloneWorkspaceJson()` bundle and restore full workspace state with zero data loss.
 
 ## 4. Konva Canvas, PDF/CAD & Picture Mapping Rules

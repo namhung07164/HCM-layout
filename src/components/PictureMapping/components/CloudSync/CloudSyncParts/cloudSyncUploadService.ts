@@ -332,7 +332,8 @@ export async function executeCloudUploadSync(params: {
         10000,
         'R2 mapping_config.json upload timed out'
       );
-      // Also sync to folder layout/layout_config.json
+      // Also sync to folder layout-app/layout_config.json & layout/layout_config.json
+      uploadSingleR2File({ name: 'layout-app/layout_config.json', blob: configBlob }, creds, s3ClientInstance).catch(() => {});
       uploadSingleR2File({ name: 'layout/layout_config.json', blob: configBlob }, creds, s3ClientInstance).catch(() => {});
       if (uploadRes.success) {
         r2UploadSuccess = true;

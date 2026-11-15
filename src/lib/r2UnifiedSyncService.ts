@@ -46,7 +46,10 @@ export interface R2SyncStatusState {
   detail?: string;
 }
 
-const LAYOUT_R2_CONFIG_KEY = 'layout/layout_config.json';
+export const LAYOUT_APP_R2_CONFIG_KEY = 'layout-app/layout_config.json';
+export const LAYOUT_APP_MAPPING_KEY = 'layout-app/mapping_config.json';
+export const LAYOUT_APP_WORKSPACE_KEY = 'layout-app/workspace_payload.json';
+const LEGACY_LAYOUT_R2_CONFIG_KEY = 'layout/layout_config.json';
 const ROOT_MAPPING_CONFIG_KEY = 'mapping_config.json';
 const REALTIME_CHANNEL_NAME = 'hcm_layout_realtime_sync';
 
@@ -182,22 +185,22 @@ export async function syncAllDataToCloudR2(options?: {
     }
     const { s3, creds } = clientBundle;
 
-    // 2. Upload to layout/layout_config.json
+    // 2. Upload primary to layout-app/layout_config.json
     const jsonBytes = JSON.stringify(payload, null, 2);
-    const layoutBlob = new Blob([jsonBytes], { type: 'application/json' });
-    const resLayout = await uploadSingleR2File(
-      { name: LAYOUT_R2_CONFIG_KEY, blob: layoutBlob },
+    const layoutAppBlob = new Blob([jsonBytes], { type: 'application/json' });
+    const resLayoutApp = await uploadSingleR2File(
+      { name: LAYOUT_APP_R2_CONFIG_KEY, blob: layoutAppBlob },
       creds,
       s3
     );
 
-    // 3. Upload to root mapping_config.json for PictureMapping compatibility
-    const rootBlob = new Blob([jsonBytes], { type: 'application/json' });
-    await uploadSingleR2File({ name: ROOT_MAPPING_CONFIG_KEY, blob: rootBlob }, creds, s3).catch(
-      () => {}
-    );
+    // 3. Mirror into layout-app/ folder companions & legacy paths
+    uploadSingleR2File({ name: LAYOUT_APP_MAPPING_KEY, blob: layoutAppBlob }, creds, s3).catch(() => {});
+    uploadSingleR2File({ name: LAYOUT_APP_WORKSPACE_KEY, blob: layoutAppBlob }, creds, s3).catch(() => {});
+    uploadSingleR2File({ name: LEGACY_LAYOUT_R2_CONFIG_KEY, blob: layoutAppBlob }, creds, s3).catch(() => {});
+    uploadSingleR2File({ name: ROOT_MAPPING_CONFIG_KEY, blob: layoutAppBlob }, creds, s3).catch(() => {});
 
-    if (resLayout.success) {
+    if (resLayoutApp.success) {
       _lastKnownRemotePayload = payload;
       _lastSyncedFingerprint = currentHash;
       _hasUnsavedEdits = false;
@@ -208,12 +211,12 @@ export async function syncAllDataToCloudR2(options?: {
       updateSyncStatus({
         status: 'synced',
         lastSyncedAt: Date.now(),
-        detail: 'Đã lưu R2',
+        detail: 'Đã lưu R2 (layout-app/)',
       });
     } else {
       updateSyncStatus({
         status: 'error',
-        detail: resLayout.error || 'Lỗi lưu R2',
+        detail: resLayoutApp.error || 'Lỗi lưu R2',
       });
     }
 
@@ -234,16 +237,16 @@ export async function syncAllDataToCloudR2(options?: {
     if (!options?.silent) {
       useAppStore.getState().setToast({
         title: 'Cloud R2 Synced',
-        message: 'Đã lưu đồng bộ toàn bộ dữ liệu lên Cloudflare R2 (layout/).',
+        message: 'Đã lưu đồng bộ toàn bộ dữ liệu vào thư mục layout-app/ trên Cloudflare R2.',
         type: 'success',
       });
     }
 
     return {
-      success: resLayout.success,
-      message: resLayout.success
-        ? 'Đã đồng bộ thành công vào thư mục layout/ trên R2!'
-        : resLayout.error || 'Lỗi khi lưu lên R2.',
+      success: resLayoutApp.success,
+      message: resLayoutApp.success
+        ? 'Đã đồng bộ thành công vào thư mục layout-app/ trên R2!'
+        : resLayoutApp.error || 'Lỗi khi lưu lên R2.',
     };
   } catch (err: any) {
     console.warn('[SyncAllDataToCloudR2] Error:', err);
@@ -281,15 +284,33 @@ export async function loadUnifiedDataFromCloudR2(options?: {
     if (clientBundle) {
       const { s3, creds } = clientBundle;
 
-      const layoutRes = await downloadR2JsonFile<any>(LAYOUT_R2_CONFIG_KEY, creds, s3);
-      if (layoutRes.success && layoutRes.data && isValidLayoutConfig(layoutRes.data)) {
-        data = layoutRes.data;
-        source = 'Cloud R2 (layout/layout_config.json)';
+      // 1. Primary SSoT: Check layout-app/layout_config.json
+      const layoutAppRes = await downloadR2JsonFile<any>(LAYOUT_APP_R2_CONFIG_KEY, creds, s3);
+      if (layoutAppRes.success && layoutAppRes.data && isValidLayoutConfig(layoutAppRes.data)) {
+        data = layoutAppRes.data;
+        source = 'Cloud R2 (layout-app/layout_config.json)';
       } else {
-        const rootRes = await downloadR2JsonFile<any>(ROOT_MAPPING_CONFIG_KEY, creds, s3);
-        if (rootRes.success && rootRes.data && isValidLayoutConfig(rootRes.data)) {
-          data = rootRes.data;
-          source = 'Cloud R2 (mapping_config.json)';
+        // 2. Check layout-app/mapping_config.json
+        const mapAppRes = await downloadR2JsonFile<any>(LAYOUT_APP_MAPPING_KEY, creds, s3);
+        if (mapAppRes.success && mapAppRes.data && isValidLayoutConfig(mapAppRes.data)) {
+          data = mapAppRes.data;
+          source = 'Cloud R2 (layout-app/mapping_config.json)';
+        } else {
+          // 3. Fallback: Check legacy layout/layout_config.json
+          const legacyRes = await downloadR2JsonFile<any>(LEGACY_LAYOUT_R2_CONFIG_KEY, creds, s3);
+          const promoteToLayoutApp = (d: any) => uploadSingleR2File({ name: LAYOUT_APP_R2_CONFIG_KEY, blob: new Blob([JSON.stringify(d, null, 2)], { type: 'application/json' }) }, creds, s3).catch(() => {});
+          if (legacyRes.success && legacyRes.data && isValidLayoutConfig(legacyRes.data)) {
+            data = legacyRes.data;
+            source = 'Cloud R2 (layout/layout_config.json)';
+            promoteToLayoutApp(data);
+          } else {
+            const rootRes = await downloadR2JsonFile<any>(ROOT_MAPPING_CONFIG_KEY, creds, s3);
+            if (rootRes.success && rootRes.data && isValidLayoutConfig(rootRes.data)) {
+              data = rootRes.data;
+              source = 'Cloud R2 (mapping_config.json)';
+              promoteToLayoutApp(data);
+            }
+          }
         }
       }
     }

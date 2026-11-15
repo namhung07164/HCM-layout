@@ -285,13 +285,24 @@ export function useLiveLayoutR2Config(): LiveLayoutR2ConfigState {
         });
 
         let downloadRes = await downloadR2JsonFile<any>(
-          'layout/layout_config.json',
+          'layout-app/layout_config.json',
           { accountId, accessKeyId, secretAccessKey, bucketName },
           s3
         );
         let data: any = downloadRes.success && downloadRes.data && isValidLayoutConfig(downloadRes.data)
           ? downloadRes.data
           : null;
+
+        if (!data) {
+          downloadRes = await downloadR2JsonFile<any>(
+            'layout/layout_config.json',
+            { accountId, accessKeyId, secretAccessKey, bucketName },
+            s3
+          );
+          data = downloadRes.success && downloadRes.data && isValidLayoutConfig(downloadRes.data)
+            ? downloadRes.data
+            : null;
+        }
 
         if (!data) {
           downloadRes = await downloadR2JsonFile<any>(
@@ -306,7 +317,7 @@ export function useLiveLayoutR2Config(): LiveLayoutR2ConfigState {
           if (activeCached) return;
           throw new Error(
             downloadRes.error ||
-              'Configuration file (layout/layout_config.json) not found on Cloud. Please check your Bucket or export floor plans first.'
+              'Configuration file (layout-app/layout_config.json) not found on Cloud. Please check your Bucket or export floor plans first.'
           );
         }
 

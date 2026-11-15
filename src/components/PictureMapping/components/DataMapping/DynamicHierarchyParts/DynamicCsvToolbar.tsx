@@ -75,10 +75,9 @@ export const DynamicCsvToolbar = memo(function DynamicCsvToolbar({
           await parseDynamicHierarchyImportFile(file, activeVersion?.groups || [], importMode);
         onImportGroups(groups, importMode);
 
-        // Upload CSV/Excel to R2 in background (root and layout/ folders)
+        // Upload CSV/Excel to R2 in background (layout-app/ folder)
         import('../../../../../lib/r2UnifiedSyncService').then(({ uploadImportedFileToR2, syncAllDataToCloudR2 }) => {
-          uploadImportedFileToR2(file, 'root').catch(() => {});
-          uploadImportedFileToR2(file, 'layout').catch(() => {});
+          uploadImportedFileToR2(file, 'layout-app').catch(() => {});
           syncAllDataToCloudR2({ silent: true }).catch(() => {});
         }).catch(() => {});
 

@@ -283,9 +283,9 @@ export async function importComparisonExcelOrCsvFile(file: File): Promise<{
   const rows = XLSX.utils.sheet_to_json(sheet, { defval: '' }) as any[];
   const result = applyComparisonRowsToStores(rows);
 
-  // Background upload imported file to R2 (under layout/ and root) and sync unified state
+  // Background upload imported file to R2 (under layout-app/ folder) and sync unified state
   import('./r2UnifiedSyncService').then(({ uploadImportedFileToR2, syncAllDataToCloudR2 }) => {
-    uploadImportedFileToR2(file, 'layout').catch(() => {});
+    uploadImportedFileToR2(file, 'layout-app').catch(() => {});
     syncAllDataToCloudR2({ silent: true }).catch(() => {});
   }).catch(() => {});
 

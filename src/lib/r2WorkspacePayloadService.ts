@@ -57,11 +57,11 @@ export async function getOrCreateS3Client(): Promise<{ s3: any; creds: R2Credent
 }
 
 /**
- * Uploads imported CSV or Excel file directly to R2 under root & layout/ folder.
+ * Uploads imported CSV or Excel file directly to R2 under layout-app/ folder.
  */
 export async function uploadImportedFileToR2(
   file: File,
-  folder: 'root' | 'layout' = 'layout'
+  folder: 'root' | 'layout' | 'layout-app' = 'layout-app'
 ): Promise<{ success: boolean; key?: string; error?: string }> {
   try {
     const clientBundle = await getOrCreateS3Client();
@@ -71,14 +71,20 @@ export async function uploadImportedFileToR2(
     const { s3, creds } = clientBundle;
 
     const cleanName = file.name.replace(/[^a-zA-Z0-9_.-]/g, '_');
-    const key = folder === 'layout' ? `layout/${cleanName}` : cleanName;
+    const folderPrefix = folder === 'root' ? '' : folder === 'layout' ? 'layout/' : 'layout-app/';
+    const key = `${folderPrefix}${cleanName}`;
 
     const res = await uploadSingleR2File({ name: key, blob: file }, creds, s3);
 
     const ext = cleanName.endsWith('.xlsx') ? 'xlsx' : 'csv';
-    const latestKey =
-      folder === 'layout' ? `layout/comparison_latest.${ext}` : `dynamic_rules_latest.${ext}`;
+    const latestKey = `${folderPrefix}comparison_latest.${ext}`;
     await uploadSingleR2File({ name: latestKey, blob: file }, creds, s3).catch(() => {});
+
+    // Backward compatibility mirror
+    if (folder === 'layout-app') {
+      uploadSingleR2File({ name: `layout/${cleanName}`, blob: file }, creds, s3).catch(() => {});
+      uploadSingleR2File({ name: `layout/comparison_latest.${ext}`, blob: file }, creds, s3).catch(() => {});
+    }
 
     return { success: res.success, key, error: res.error };
   } catch (err: any) {

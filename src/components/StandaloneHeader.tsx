@@ -278,8 +278,8 @@ export const StandaloneHeader: React.FC<StandaloneHeaderProps> = React.memo(({
           }}
           title={
             r2Status.status === 'pending'
-              ? 'Có thay đổi mới - Nhấn để lưu ngay lên Cloudflare R2'
-              : 'Lưu đồng bộ toàn bộ app vào thư mục layout/ trên Cloudflare R2'
+              ? 'Có thay đổi mới - Nhấn để lưu ngay lên Cloudflare R2 (layout-app/)'
+              : 'Lưu đồng bộ toàn bộ app vào thư mục layout-app/ trên Cloudflare R2'
           }
           className={`flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-bold border transition-all active:scale-95 ${
             r2Status.status === 'pending'
@@ -296,7 +296,7 @@ export const StandaloneHeader: React.FC<StandaloneHeaderProps> = React.memo(({
           onClick={async () => {
             await loadUnifiedDataFromCloudR2();
           }}
-          title="Tải lại toàn bộ dữ liệu từ thư mục layout/ trên Cloudflare R2"
+          title="Tải lại toàn bộ dữ liệu từ thư mục layout-app/ trên Cloudflare R2"
           className="flex items-center gap-1 px-2 py-1.5 rounded-lg text-xs font-medium bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 transition-all active:scale-95"
         >
           <CloudDownload className="w-3.5 h-3.5" />
